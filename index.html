@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>SCL Zyklus Lab 4.1 – Timo Wagner</title>
+  <meta name="author" content="Timo Wagner">
+  <meta name="copyright" content="Automatisierungstechnik · LERNLABOR SCL-Code-Checker & SPS-Zyklus-Lab © 2026 Timo Wagner · CC BY-NC-ND 4.0">
+  <!-- Lizenzhinweis: CC BY-NC-ND 4.0
+  Automatisierungstechnik · LERNLABOR SCL-Code-Checker & SPS-Zyklus-Lab © 2026 by Timo Wagner
+  https://creativecommons.org/licenses/by-nc-nd/4.0/
+  -->
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header>
+    <div>
+      <div class="brand">AUTOMATISIERUNGSTECHNIK · LERNLABOR</div>
+      <h1>SCL-Code-Checker &amp; SPS-Zyklus-Lab <span style="color:var(--accent)">4.1</span></h1>
+      <small>Industriemeister Elektrotechnik · Browserbasierter Lernsimulator</small>
+      <div class="author-credit">Entwickelt von <strong>Timo Wagner</strong> · Dozent für MSR-Technik / Automatisierungstechnik</div>
+    </div>
+    <div class="toolbar" style="margin:0;align-items:center">
+      <select id="preset" aria-label="Beispiel wählen">
+        <option value="typed">Typdeklaration</option>
+        <option value="case_step">CASE-Schrittkette</option>
+        <option value="double">Doppelzuweisung</option>
+        <option value="correct">Korrekte Ausgangslogik</option>
+        <option value="latch">Selbsthaltung</option>
+        <option value="pulse">Lichtschrankenimpuls</option>
+        <option value="syntax">Syntaxfehler</option>
+      </select>
+      <button type="button" id="load">Beispiel laden</button>
+    </div>
+  </header>
+
+  <nav class="workspace-nav" aria-label="Lernbereiche">
+    <button type="button" class="nav-tab active" data-target="program" aria-current="page">⌘ Programm &amp; SPS-Zyklus</button>
+    <button type="button" class="nav-tab" data-target="conversion">⇄ Konvertierungs-Labor</button>
+    <button type="button" class="nav-tab" data-target="pulse">◷ Impuls-Labor</button>
+  </nav>
+
+  <div class="workspace-intro" id="workspaceIntro">SCL schreiben, Eingänge schalten und den Ablauf Schritt für Schritt verfolgen.</div>
+
+  <main class="layout" id="view-program">
+    <section class="stack">
+      <div class="panel">
+        <div class="row">
+          <h2>OB1 · SCL-Editor</h2>
+          <small>IF / CASE...OF / BOOL / INT-Operationen / #Variablen · vereinfachtes SCL</small>
+        </div>
+        <textarea id="code" spellcheck="false" aria-label="SCL-Code"></textarea>
+        <div class="toolbar" style="margin:10px 0 0">
+          <button type="button" class="primary" id="step">▶ Zyklus ausführen</button>
+          <button type="button" id="check">Code prüfen</button>
+          <button type="button" id="reset">↺ Speicher zurücksetzen</button>
+          <button type="button" id="format">Formatieren</button>
+          <button type="button" id="tests">Selbsttest</button>
+        </div>
+        <small>Strg + Enter: Zyklus ausführen · Ausgangszustände &amp; Variablen bleiben zwischen Zyklen erhalten; VAR wird hier vereinfacht persistent simuliert. Nach Programmwechsel Speicher zurücksetzen.</small>
+      </div>
+
+      <div class="panel">
+        <h2>Hardware-Eingänge · PAE zum Zyklusbeginn</h2>
+        <div id="inputs" class="inputs"></div>
+        <p class="muted">Eingänge umschalten und dann einen neuen Zyklus ausführen.</p>
+      </div>
+    </section>
+
+    <section class="stack">
+      <div class="panel">
+        <h2>Prüfergebnis</h2>
+        <div id="status" class="status">Bereit.</div>
+        <div id="messages" aria-live="polite"></div>
+      </div>
+
+      <div class="panel">
+        <div class="row">
+          <h2>PAE → OB1 → PAA</h2>
+          <span id="counter" class="muted">Zyklus 0</span>
+        </div>
+        <h2>1 · PAE-Snapshot</h2>
+        <div id="pae"></div>
+        <h2 style="margin-top:18px">2 · Ausführungsschritte</h2>
+        <div id="trace" class="trace" aria-live="polite">Noch kein Zyklus ausgeführt.</div>
+        <h2 style="margin-top:18px">3 · PAA / Ausgänge</h2>
+        <div id="outputs" class="outputs"></div>
+      </div>
+
+      <div class="panel">
+        <div class="row">
+          <h2>Einzelschritt-Debugger · letzter Zyklus</h2>
+          <small id="debugCount">0 / 0</small>
+        </div>
+        <div class="toolbar">
+          <button type="button" id="debugPrev">◀ Zurück</button>
+          <button type="button" id="debugNext">Weiter ▶</button>
+          <button type="button" id="debugAll">Alle Schritte</button>
+        </div>
+        <div id="debugCurrent" class="notice">Zyklus ausführen, um Schritte zu betrachten.</div>
+        <div id="debugVars" class="help"></div>
+      </div>
+
+      <div class="panel">
+        <h2>Aktiver CASE-Schritt</h2>
+        <div id="stepGraph" class="help"></div>
+      </div>
+
+      <div class="panel">
+        <h2>Variablenspeicher (Merker &amp; Schrittzähler)</h2>
+        <div id="memory" class="help"></div>
+      </div>
+
+      <div class="panel">
+        <h2>Unterstützter Sprachumfang · Version 3.8</h2>
+        <div class="help">
+          Lernmodell: Variablen bleiben zyklusübergreifend erhalten; keine Unterscheidung zwischen TEMP/STAT/DB. Nicht deklarierte Variablen sind nur im vereinfachten Lernmodus erlaubt. <strong>BOOL-Bedingungen und Operatoren werden strikt geprüft.</strong> Unterstützt: <code>VAR ... END_VAR</code> (BOOL/INT mit optionalem Startwert), <code>IF / ELSIF / ELSE / END_IF;</code>, <code>CASE &lt;var&gt; OF 1: ... 2..4: ... ELSE ... END_CASE;</code>, Zuweisungen (<code>:=</code>), <code>AND / OR / XOR / NOT</code>, Vergleiche, Grundrechenarten, <code>TRUE/FALSE</code>, Ganzzahlen (<code>Schritt := Schritt + 1;</code>), Kommentare <code>//</code> und lokale Variablen mit <code>#</code> (vereinfachte Alias-Schreibweise). Nicht unterstützt: echte Industrie-FBs, Timer und direkter Hardwarezugriff. Kein Werkzeug für funktionale Sicherheit / reale Anlagensteuerung.
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <section id="view-conversion" class="lab-view" hidden>
+    <div class="panel" id="conversionLab">
+      <h2>Konvertierungs-Labor · Bitmuster &amp; Datentypen</h2>
+      <p class="help">Untersuche, wie dasselbe Bitmuster je nach Datentyp anders interpretiert wird. Vergleiche explizite und implizite Umwandlung und erkenne Wertebereichsrisiken.</p>
+      <div class="lab-grid">
+        <div class="lab-pane">
+          <h3>1 · Eingaben &amp; Konvertierung</h3>
+          <div class="row">
+            <label>Quelltyp
+              <select id="convFrom">
+                <option>BYTE</option>
+                <option>WORD</option>
+                <option>DWORD</option>
+                <option>SINT</option>
+                <option>USINT</option>
+                <option>INT</option>
+                <option>UINT</option>
+                <option>DINT</option>
+                <option>UDINT</option>
+                <option>BOOL</option>
+              </select>
+            </label>
+            <label>Zieltyp
+              <select id="convTo">
+                <option>INT</option>
+                <option>WORD</option>
+                <option>BYTE</option>
+                <option>DWORD</option>
+                <option>SINT</option>
+                <option>USINT</option>
+                <option>UINT</option>
+                <option>DINT</option>
+                <option>UDINT</option>
+                <option>BOOL</option>
+              </select>
+            </label>
+          </div>
+          <div class="row">
+            <label>Quellwert
+              <input id="convValue" value="16#FFFF" aria-label="Quellwert in Dezimal oder Hexadezimal">
+            </label>
+            <label>Umwandlung
+              <select id="convMode">
+                <option value="explicit">Explizit</option>
+                <option value="implicit">Implizit (strenger Lernmodus)</option>
+              </select>
+            </label>
+          </div>
+          <p class="muted">Eingabe dezimal (z. B. 255) oder hexadezimal (z. B. 16#FFFF). Bei BOOL: TRUE/FALSE oder 1/0.</p>
+          <button type="button" id="convRun" class="primary">Konvertierung untersuchen</button>
+          <small>Didaktisches Modell: Keine verbindliche Steuerungsspezifische Konvertierungsmatrix. Die Bitmusteransicht ist von einer numerischen Konvertierung zu unterscheiden; herstellerspezifische Regeln können abweichen.</small>
+        </div>
+        <div class="lab-pane">
+          <h3>2 · Ergebnis &amp; Risiken</h3>
+          <div id="convResult" class="notice" aria-live="polite"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="view-pulse" class="lab-view" hidden>
+    <div class="panel">
+      <h2>Impuls-Labor · vereinfachte Abtastung</h2>
+      <p class="help">Vergleiche die Zykluszeit mit der Dauer eines Eingangssignals und erkenne, wann ein kurzer Impuls möglicherweise nicht erfasst wird.</p>
+      <div class="lab-grid">
+        <div class="lab-pane">
+          <h3>1 · Zeiten einstellen</h3>
+          <div class="row">
+            <label>Zykluszeit <input id="cycleMs" type="number" min="1" max="1000" value="15"> ms</label>
+            <label>Impulsdauer <input id="pulseMs" type="number" min="0.1" max="1000" step="0.1" value="2"> ms</label>
+          </div>
+          <p id="pulseInfo" class="help"></p>
+          <button type="button" id="pulseTest" class="primary">Abtastpositionen vergleichen</button>
+        </div>
+        <div class="lab-pane">
+          <h3>2 · Abtastung &amp; Signalverlauf</h3>
+          <div id="pulseResult" class="muted" aria-live="polite"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel license-panel" id="nutzungsrechte" aria-labelledby="rights-title">
+    <details>
+      <summary id="rights-title">
+        <span class="license-summary-main">
+          <strong>© 2026 Timo Wagner</strong>
+          <span>· Lizenz: CC BY-NC-ND 4.0</span>
+          <small>— Lizenzbedingungen anzeigen</small>
+        </span>
+        <span class="license-chevron" aria-hidden="true">▾</span>
+      </summary>
+      <div class="license-content">
+        <p class="license-lead">
+          <span>Automatisierungstechnik · LERNLABOR SCL-Code-Checker &amp; SPS-Zyklus-Lab</span>
+          <span>© 2026 von</span>
+          <a href="https://www.linkedin.com/in/timo-wagner-a4a648336/" target="_blank" rel="noopener noreferrer">Timo Wagner</a>
+          <span>ist lizenziert unter</span>
+          <a href="https://creativecommons.org/licenses/by-nc-nd/4.0/deed.de" target="_blank" rel="license noopener noreferrer">CC BY-NC-ND 4.0</a>.
+        </p>
+
+        <h3>Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International</h3>
+        <p>
+          Diese Lizenz erlaubt es, das Material in jedem Medium oder Format zu vervielfältigen und unverändert weiterzugeben, jedoch ausschließlich zu nicht-kommerziellen Zwecken. Dabei müssen Urheber und Quelle genannt sowie ein Link auf die Lizenz beigefügt werden. Veränderungen oder Bearbeitungen des Materials dürfen nicht verbreitet werden.
+        </p>
+
+        <h3>BY – Namensnennung</h3>
+        <p>
+          Bei jeder Nutzung und Weitergabe müssen <strong>Timo Wagner</strong> als Urheber sowie der Titel des Projekts genannt werden. Ein Link auf diese Lizenz ist beizufügen.
+        </p>
+
+        <h3>NC – Nicht kommerziell</h3>
+        <p>
+          Das Material darf nicht vorrangig für geschäftliche Vorteile oder eine geldwerte Vergütung genutzt werden. Eine kommerzielle Nutzung ist durch diese Lizenz nicht gestattet und benötigt eine gesonderte Erlaubnis des Rechteinhabers.
+        </p>
+
+        <h3>ND – Keine Bearbeitungen</h3>
+        <p>
+          Das Material darf nur in seiner unveränderten Form weitergegeben werden. Bearbeitungen, Umgestaltungen oder abgeleitete Fassungen dürfen nicht verbreitet werden.
+        </p>
+
+        <h3>Lizenzurkunde ansehen</h3>
+        <p>
+          <a href="https://creativecommons.org/licenses/by-nc-nd/4.0/deed.de" target="_blank" rel="license noopener noreferrer">Creative Commons BY-NC-ND 4.0 – offizielle Lizenzurkunde öffnen</a>
+        </p>
+        <p class="muted">
+          Kurzfassung zur Orientierung. Rechtlich maßgeblich ist ausschließlich der vollständige Lizenztext von Creative Commons unter dem oben angegebenen Link.
+        </p>
+      </div>
+    </details>
+  </section>
+
+  <!-- Autor: Timo Wagner | Dozent MSR-Technik / Automatisierungstechnik -->
+  <script src="js/parser.js"></script>
+  <script src="js/interpreter.js"></script>
+  <script src="js/debugger.js"></script>
+  <script src="js/conversionLab.js"></script>
+  <script src="js/pulseLab.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
